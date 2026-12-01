@@ -128,23 +128,40 @@ def render(cfg, shots, out_path, stills=False):
             draw_frame(idx, shots, fmt, os.path.join(out_path, f"qc_{idx:05d}.png"))
         return
 
+    tmp_video = out_path + ".silent.mp4"
     cmd = [
-        "ffmpeg", "-y", "-f", "rawvideo", "-pix_fmt", "bgra",
-        "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-        "-i", cfg["voice"], "-c:v", "libx264", "-preset", "veryfast",
-        "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", out_path,
+        "ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra",
+        "-video_size", f"{W}x{H}", "-framerate", str(FPS), "-i", "-",
+        "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+        "-pix_fmt", "yuv420p", tmp_video,
     ]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    for i in range(total):
-        surf = cairo.ImageSurface(cairo.FORMAT_RGB24, W, H)
-        c = cairo.Context(surf)
-        s = shot_at(shots, i / FPS)
-        draw_shot(c, s, max(0.0, i / FPS - s["start"]), fmt)
-        proc.stdin.write(surf.get_data())
-        if i % (FPS * 5) == 0:
-            print(f"frame {i}/{total}", flush=True)
-    proc.stdin.close()
-    proc.wait()
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        for i in range(total):
+            surf = cairo.ImageSurface(cairo.FORMAT_RGB24, W, H)
+            c = cairo.Context(surf)
+            s = shot_at(shots, i / FPS)
+            draw_shot(c, s, max(0.0, i / FPS - s["start"]), fmt)
+            proc.stdin.write(bytes(surf.get_data()))
+            if i % (FPS * 5) == 0:
+                print(f"frame {i}/{total}", flush=True)
+        proc.stdin.close()
+    except BrokenPipeError:
+        pass
+    err = proc.stderr.read().decode("utf-8", errors="ignore")
+    code = proc.wait()
+    if code != 0:
+        raise RuntimeError(f"ffmpeg encode failed ({code}): {err[-2000:]}")
+    # Mux the narration in a separate pass so an audio problem cannot kill the frame pipe.
+    voice = cfg.get("voice")
+    if voice and os.path.exists(voice):
+        subprocess.run([
+            "ffmpeg", "-y", "-loglevel", "error", "-i", tmp_video, "-i", voice,
+            "-c:v", "copy", "-c:a", "aac", "-shortest", out_path,
+        ], check=True)
+        os.remove(tmp_video)
+    else:
+        os.replace(tmp_video, out_path)
 
 
 def draw_frame(frame, shots, fmt, out_png):
