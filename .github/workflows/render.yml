@@ -1,4 +1,4 @@
-name: Render What-If Animation
+name: Render Cutout Tale
 
 on:
   repository_dispatch:
@@ -7,131 +7,135 @@ on:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
-      ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
-      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
       YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
       YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      BOT_URL: ${{ secrets.BOT_URL }}
+      CALLBACK_SECRET: ${{ secrets.WORKFLOW_CALLBACK_SECRET }}
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-          cache: 'pip'
 
-      - name: Install system dependencies
+      - name: System deps
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg libcairo2-dev pkg-config
+
+      - name: Python deps
+        run: pip install pycairo numpy pillow edge-tts google-auth google-api-python-client requests
+
+      - name: Build inputs
+        env:
+          SLUG: ${{ github.event.client_payload.slug }}
+          TITLE: ${{ github.event.client_payload.title }}
+          TOPIC: ${{ github.event.client_payload.topic }}
+          FORMAT: ${{ github.event.client_payload.format }}
+          NARRATION: ${{ toJSON(github.event.client_payload.narration) }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          python - <<'PY'
+          import json, os, pathlib
+          slug=os.environ['SLUG']; title=os.environ['TITLE']; topic=os.environ['TOPIC']
+          fmt=os.environ.get('FORMAT','short')
+          lines=json.loads(os.environ.get('NARRATION','[]'))
+          if not lines:
+              lines=[title, topic, "Everything changes in a single moment.",
+                     "You learn the rules the hard way.", "Nothing feels quite the same."]
+          dur = 75 if fmt=='short' else 600
+          pathlib.Path('public').mkdir(exist_ok=True)
+          pathlib.Path('out').mkdir(exist_ok=True)
+          pathlib.Path(f'public/{slug}').mkdir(parents=True, exist_ok=True)
+          pathlib.Path(f'out/{slug}').mkdir(parents=True, exist_ok=True)
+          cfg={"slug":slug,"title":title,"topic":topic,"format":fmt,"duration":dur,
+               "voice":f"public/{slug}/voice.mp3","timing":f"public/{slug}/timing.json"}
+          json.dump(cfg, open(f'out/{slug}/config.json','w'), ensure_ascii=False)
+          # align.py treats each line as one paragraph paired with one audio file; keep a single paragraph
+          open(f'out/{slug}/script.txt','w',encoding='utf-8').write(' '.join(lines)+'\n')
+          print(f'{fmt}: {len(lines)} sentences')
+          PY
 
-      - name: Install Node dependencies
-        run: npm ci
-
-      - name: Install Python dependencies
+      - name: Narration (Edge TTS - free)
+        env:
+          SLUG: ${{ github.event.client_payload.slug }}
         run: |
-          pip install numpy Pillow requests edge-tts openai-whisper stable-ts google-auth google-api-python-client
+          python - <<'PY'
+          import os, subprocess
+          slug=os.environ['SLUG']
+          text=open(f'out/{slug}/script.txt',encoding='utf-8').read().strip()
+          subprocess.run(['edge-tts','--voice','en-US-GuyNeural','--text',text,
+                          '--write-media',f'public/{slug}/voice.mp3'],check=True)
+          print('voice bytes:', os.path.getsize(f'public/{slug}/voice.mp3'))
+          PY
 
-      - name: Create telegram notify script
+      - name: Align narration to sentences
+        env:
+          SLUG: ${{ github.event.client_payload.slug }}
         run: |
-          cat > /tmp/notify.py << 'EOF'
-          import os, requests, json, sys
-          token = os.environ['TELEGRAM_BOT_TOKEN']
-          chat_id = sys.argv[1]
-          text = sys.argv[2]
-          requests.post(f'https://api.telegram.org/bot{token}/sendMessage', json={'chat_id': chat_id, 'text': text})
-          EOF
+          python skill/align.py out/$SLUG/script.txt public/$SLUG/voice.mp3
+          python - <<'PY'
+          import json, os, glob
+          p=glob.glob('**/timing.json',recursive=True)
+          print('timing files:',p)
+          slug=os.environ['SLUG']
+          if 'timing.json' in p:
+              os.makedirs(f'public/{slug}',exist_ok=True)
+              os.replace('timing.json', f'public/{slug}/timing.json')
+          PY
 
-      - name: Send Telegram "Starting"
-        run: |
-          python /tmp/notify.py '${{ github.event.client_payload.chat_id }}' '🎬 Starting video creation...'
+      - name: QC stills
+        env:
+          SLUG: ${{ github.event.client_payload.slug }}
+        run: python scripts/render_scene.py --config out/$SLUG/config.json --out out/$SLUG/qc --stills
 
-      - name: Generate script & voice
-        run: |
-          python scripts/voice.py ${{ github.event.client_payload.slug }}
-          python scripts/plan.py ${{ github.event.client_payload.slug }}
-
-      - name: Send Telegram "Voice Ready"
-        run: |
-          python /tmp/notify.py '${{ github.event.client_payload.chat_id }}' '✅ voice.mp3 ready'
-
-      - name: Render storyboard stills
-        run: |
-          npx remotion still src/index.ts Cast out/cast.png
-          node scripts/stills.mjs ${{ github.event.client_payload.slug }}
-          python scripts/board.py ${{ github.event.client_payload.slug }}
-
-      - name: Send Telegram "Storyboard Ready"
-        run: |
-          python /tmp/notify.py '${{ github.event.client_payload.chat_id }}' '✅ Storyboard rendered, starting animation...'
-
-      - name: Animate & render video
-        run: |
-          python scripts/master.py ${{ github.event.client_payload.slug }}
-
-      - name: Send Telegram "Video Ready"
-        run: |
-          python /tmp/notify.py '${{ github.event.client_payload.chat_id }}' '✅ Animation complete, uploading to YouTube...'
-
-      - name: Create youtube upload script
-        run: |
-          cat > /tmp/upload_youtube.py << 'EOF'
-          import os, google.auth.transport.requests
-          from google.oauth2.credentials import Credentials
-          from googleapiclient.discovery import build
-          from googleapiclient.http import MediaFileUpload
-
-          creds = Credentials(
-              token=None,
-              refresh_token=os.environ['YOUTUBE_REFRESH_TOKEN'],
-              client_id=os.environ['YOUTUBE_CLIENT_ID'],
-              client_secret=os.environ['YOUTUBE_CLIENT_SECRET'],
-              token_uri='https://oauth2.googleapis.com/token'
-          )
-          creds.refresh(google.auth.transport.requests.Request())
-
-          youtube = build('youtube', 'v3', credentials=creds)
-
-          slug = os.environ['SLUG']
-          video_path = f'out/{slug}/{slug}-final.mp4'
-
-          request_body = {
-              'snippet': {
-                  'title': os.environ['TITLE'],
-                  'description': 'Generated by What-If Animation Bot',
-                  'tags': ['what-if', 'animation', 'ai-generated'],
-                  'categoryId': '24'
-              },
-              'status': {
-                  'privacyStatus': 'public',
-                  'selfDeclaredMadeForKids': False
-              }
-          }
-
-          media = MediaFileUpload(video_path, chunksize=-1, resumable=True, mimetype='video/mp4')
-          response = youtube.videos().insert(part='snippet,status', body=request_body, media_body=media).execute()
-          print(f'VIDEO_ID={response["id"]}')
-          EOF
+      - name: Render video
+        env:
+          SLUG: ${{ github.event.client_payload.slug }}
+        run: python scripts/render_scene.py --config out/$SLUG/config.json --out out/$SLUG/video.mp4
 
       - name: Upload to YouTube
         id: youtube
         env:
           SLUG: ${{ github.event.client_payload.slug }}
           TITLE: ${{ github.event.client_payload.title }}
+          FORMAT: ${{ github.event.client_payload.format }}
         run: |
-          python /tmp/upload_youtube.py >> $GITHUB_OUTPUT
+          python - <<'PY' >> $GITHUB_OUTPUT
+          import os, google.auth.transport.requests
+          from google.oauth2.credentials import Credentials
+          from googleapiclient.discovery import build
+          from googleapiclient.http import MediaFileUpload
+          creds=Credentials(token=None,refresh_token=os.environ['YOUTUBE_REFRESH_TOKEN'],
+            client_id=os.environ['YOUTUBE_CLIENT_ID'],client_secret=os.environ['YOUTUBE_CLIENT_SECRET'],
+            token_uri='https://oauth2.googleapis.com/token')
+          creds.refresh(google.auth.transport.requests.Request())
+          yt=build('youtube','v3',credentials=creds)
+          slug=os.environ['SLUG']; fmt=os.environ.get('FORMAT','short')
+          body={'snippet':{'title':os.environ['TITLE'],
+                           'description':f"A cutout-tale story. Format: {fmt}.",
+                           'tags':['cutout','story','whatif','animation'],'categoryId':'24'},
+                'status':{'privacyStatus':'public','selfDeclaredMadeForKids':False}}
+          media=MediaFileUpload(f'out/{slug}/video.mp4',chunksize=-1,resumable=True,mimetype='video/mp4')
+          r=yt.videos().insert(part='snippet,status',body=body,media_body=media).execute()
+          print(f'url=https://youtu.be/{r["id"]}')
+          PY
 
-      - name: Send Telegram "Done with YouTube Link"
+      - name: Notify bot
+        if: always()
+        env:
+          CHAT_ID: ${{ github.event.client_payload.chat_id }}
+          TITLE: ${{ github.event.client_payload.title }}
+          URL: ${{ steps.youtube.outputs.url }}
+          STATUS: ${{ job.status }}
         run: |
-          python /tmp/notify.py '${{ github.event.client_payload.chat_id }}' '🎉 Done! https://youtu.be/${{ steps.youtube.outputs.VIDEO_ID }}'
+          python - <<'PY'
+          import os, json, requests
+          data={'chat_id':int(os.environ['CHAT_ID']),'status':os.environ['STATUS'],
+                'title':os.environ['TITLE'],'url':os.environ.get('URL','')}
+          if os.environ.get('CALLBACK_SECRET'): data['secret']=os.environ['CALLBACK_SECRET']
+          url=os.environ.get('BOT_URL','')
+          if url: requests.post(url.rstrip('/')+'/workflow_done',json=data,timeout=30)
+          else: print('BOT_URL not set, skipping callback')
+          PY
