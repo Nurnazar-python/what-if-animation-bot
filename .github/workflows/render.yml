@@ -70,6 +70,16 @@ jobs:
           print('voice bytes:', os.path.getsize(f'public/{slug}/voice.mp3'))
           PY
 
+      - name: Progress - narration ready
+        env:
+          CHAT_ID: ${{ github.event.client_payload.chat_id }}
+          TITLE: ${{ github.event.client_payload.title }}
+          STAGE: narration
+          STATUS: done
+          BOT_URL: ${{ secrets.BOT_URL }}
+          CALLBACK_SECRET: ${{ secrets.WORKFLOW_CALLBACK_SECRET }}
+        run: python scripts/notify_progress.py
+
       - name: Align narration to sentences
         env:
           SLUG: ${{ github.event.client_payload.slug }}
@@ -85,15 +95,45 @@ jobs:
               os.replace('timing.json', f'public/{slug}/timing.json')
           PY
 
+      - name: Progress - timing ready
+        env:
+          CHAT_ID: ${{ github.event.client_payload.chat_id }}
+          TITLE: ${{ github.event.client_payload.title }}
+          STAGE: sentence timing
+          STATUS: done
+          BOT_URL: ${{ secrets.BOT_URL }}
+          CALLBACK_SECRET: ${{ secrets.WORKFLOW_CALLBACK_SECRET }}
+        run: python scripts/notify_progress.py
+
       - name: QC stills
         env:
           SLUG: ${{ github.event.client_payload.slug }}
         run: python scripts/render_scene.py --config out/$SLUG/config.json --out out/$SLUG/qc --stills
 
+      - name: Progress - storyboard ready
+        env:
+          CHAT_ID: ${{ github.event.client_payload.chat_id }}
+          TITLE: ${{ github.event.client_payload.title }}
+          STAGE: storyboard stills
+          STATUS: done
+          BOT_URL: ${{ secrets.BOT_URL }}
+          CALLBACK_SECRET: ${{ secrets.WORKFLOW_CALLBACK_SECRET }}
+        run: python scripts/notify_progress.py
+
       - name: Render video
         env:
           SLUG: ${{ github.event.client_payload.slug }}
         run: python scripts/render_scene.py --config out/$SLUG/config.json --out out/$SLUG/video.mp4
+
+      - name: Progress - animation rendered
+        env:
+          CHAT_ID: ${{ github.event.client_payload.chat_id }}
+          TITLE: ${{ github.event.client_payload.title }}
+          STAGE: animation render
+          STATUS: done
+          BOT_URL: ${{ secrets.BOT_URL }}
+          CALLBACK_SECRET: ${{ secrets.WORKFLOW_CALLBACK_SECRET }}
+        run: python scripts/notify_progress.py
 
       - name: Upload to YouTube
         id: youtube

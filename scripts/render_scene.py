@@ -20,7 +20,7 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "skill"))
 import engine as E
 
-W = H = FPS = 0
+W, H, FPS = 1920, 1080, 30
 MOODS_CYCLE = ["dusk", "gold", "night", "day"]
 CAST_CYCLE = ["you", "hero", "boone", "rich", "boss", "friend1", "sheriff"]
 POSE_CYCLE = ["idle", "hips", "point", "present", "think", "wave", "shrug"]
@@ -112,6 +112,7 @@ def shot_at(shots, t):
 
 
 def render(cfg, shots, out_path, stills=False):
+    global W, H, FPS
     fmt = cfg.get("format", "short")
     if fmt == "short":
         E.W, E.H = W, H = 1080, 1920
