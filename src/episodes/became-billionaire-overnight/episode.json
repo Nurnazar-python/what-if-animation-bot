@@ -1,0 +1,175 @@
+{
+  "format": "teaser",
+  "id": "BecameBillionaire",
+  "slug": "became-billionaire-overnight",
+  "topic": "What if I became billionaire overnight",
+  "title": [
+    "WHAT",
+    "IF: I BECAME A BILLIONAIRE OVERNIGHT"
+  ],
+  "voice": {
+    "id": "TX3LPaxmHKxFdv7VOQHJ",
+    "model": "eleven_multilingual_v2",
+    "settings": {
+      "stability": 0.4,
+      "similarity_boost": 0.8,
+      "style": 0.35,
+      "use_speaker_boost": true
+    }
+  },
+  "script": [
+    {
+      "beat": "1 cold open, demo 1",
+      "text": "Your phone buzzes. One hundred billion dollars lands in your checking account."
+    },
+    {
+      "beat": "1 cold open, demo 2",
+      "text": "You buy a gold-plated mega-yacht before breakfast."
+    },
+    {
+      "beat": "1 cold open, demo 3",
+      "text": "Then inflation spikes by four thousand percent."
+    },
+    {
+      "beat": "2 the premise",
+      "text": "What if you became a billionaire overnight?"
+    },
+    {
+      "beat": "4 the turn: the cost, one real fact",
+      "text": "One catch: spending that much cash instantly destroys the global economy. That's real."
+    },
+    {
+      "beat": "5-7 folded into a question",
+      "text": "Can you buy happiness when money is worthless?"
+    }
+  ],
+  "science": [
+    {
+      "claim": "Sudden injection of trillions into the consumer market causes hyperinflation.",
+      "working": "Money supply outpaces goods and services, destroying purchasing power.",
+      "source": "Quantity Theory of Money"
+    }
+  ],
+  "gaps": {
+    "pairs": {}
+  },
+  "cast": [
+    "pipHood"
+  ],
+  "shots": [
+    {
+      "id": "S1",
+      "size": "wide",
+      "set": "Study",
+      "key": 14,
+      "note": "Pip at desk checking phone"
+    },
+    {
+      "id": "S2",
+      "size": "macro",
+      "set": "Desk",
+      "key": 22,
+      "note": "Phone screen showing balance"
+    },
+    {
+      "id": "S3",
+      "size": "medium",
+      "set": "Rooftop",
+      "key": 18,
+      "note": "Pip looking at yacht"
+    },
+    {
+      "id": "S4",
+      "size": "close-up",
+      "set": "Study",
+      "key": 16,
+      "note": "Shocked expression"
+    },
+    {
+      "id": "S5",
+      "size": "wide",
+      "set": "Study",
+      "key": 20,
+      "note": "Title card appearance"
+    },
+    {
+      "id": "S6",
+      "size": "medium",
+      "set": "Kitchen",
+      "key": 25,
+      "note": "Hyperinflation price tag on cereal"
+    },
+    {
+      "id": "S7",
+      "size": "close-up",
+      "set": "Study",
+      "key": 20,
+      "note": "Final contemplative look"
+    }
+  ],
+  "edit": [
+    {
+      "shot": "S1",
+      "at": "f:0"
+    },
+    {
+      "shot": "S2",
+      "at": "f:80"
+    },
+    {
+      "shot": "S3",
+      "at": "f:160"
+    },
+    {
+      "shot": "S4",
+      "at": "f:240"
+    },
+    {
+      "shot": "S5",
+      "at": "f:320"
+    },
+    {
+      "shot": "S6",
+      "at": "f:400"
+    },
+    {
+      "shot": "S7",
+      "at": "f:480"
+    }
+  ],
+  "end": "f:560",
+  "fx": [
+    {
+      "at": "f:40",
+      "kind": "flash",
+      "color": "#FFD700"
+    },
+    {
+      "at": "f:80",
+      "kind": "flash",
+      "color": "#00FFFF"
+    },
+    {
+      "at": "f:120",
+      "kind": "shake",
+      "len": 12,
+      "amp": 10
+    }
+  ],
+  "sound": {
+    "clips": {},
+    "events": [],
+    "ambience": [],
+    "music": {
+      "prompt": "Cinematic tension synth, rich bass, futuristic clock ticking",
+      "len": 30
+    },
+    "levels": {
+      "sfx_lu": -14,
+      "music_lu": -22,
+      "music_duck": true,
+      "sfx_duck": true,
+      "target_lu": -14
+    }
+  }
+}
